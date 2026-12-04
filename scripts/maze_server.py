@@ -226,6 +226,7 @@ PAGE = """<!doctype html>
         <option value="dfs">Randomized DFS</option>
         <option value="kruskal">Kruskal (union-find)</option>
         <option value="prim">Prim</option>
+        <option value="wilson">Wilson (uniform)</option>
       </select>
       <label for="seed">Seed</label>
       <input id="seed" type="number" value="42">

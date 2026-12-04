@@ -7,7 +7,7 @@ so that the maze module can be tested on its own. They rely on the theorem:
 a graph on n vertices is a tree  <=>  it is connected and has n - 1 edges.
 """
 
-from collections import deque
+from collections import Counter, deque
 from typing import Callable
 
 import pytest
@@ -17,13 +17,19 @@ from src.maze.generator import (
     generate_maze_dfs,
     generate_maze_kruskal,
     generate_maze_prim,
+    generate_maze_wilson,
     pick_start_and_goal,
 )
 from src.maze.graph import Cell, MazeGraph
 
 Generator = Callable[[int, int, int | None], MazeGraph]
 
-ALL_GENERATORS: list[Generator] = [generate_maze_dfs, generate_maze_kruskal, generate_maze_prim]
+ALL_GENERATORS: list[Generator] = [
+    generate_maze_dfs,
+    generate_maze_kruskal,
+    generate_maze_prim,
+    generate_maze_wilson,
+]
 GRID_SIZES: list[tuple[int, int]] = [(1, 1), (1, 6), (6, 1), (5, 8), (20, 20)]
 
 
@@ -180,12 +186,44 @@ def test_different_seeds_usually_differ(generate: Generator) -> None:
     assert generate(10, 10, 1).to_dict() != generate(10, 10, 2).to_dict()
 
 
-@pytest.mark.parametrize("generate", [generate_maze_kruskal, generate_maze_prim])
+@pytest.mark.parametrize("generate", [generate_maze_kruskal, generate_maze_prim, generate_maze_wilson])
 @pytest.mark.parametrize("rows, cols", GRID_SIZES)
-def test_kruskal_and_prim_produce_trees(generate: Generator, rows: int, cols: int) -> None:
-    """(Extension) generate_maze_kruskal and generate_maze_prim both return spanning trees."""
+def test_extension_generators_produce_spanning_trees(generate: Generator, rows: int, cols: int) -> None:
+    """(Extension) Kruskal, Prim and Wilson all return spanning trees."""
     for seed in range(5):
         assert is_tree(generate(rows, cols, seed))
+
+
+def edge_set(maze: MazeGraph) -> frozenset:
+    """The maze's passages as a set of unordered cell pairs."""
+    return frozenset(frozenset((a, b)) for a, near in maze.to_dict().items() for b in near)
+
+
+@pytest.mark.parametrize("rows, cols, trees", [(2, 2, 4), (2, 3, 15)])
+def test_wilson_is_roughly_uniform(rows: int, cols: int, trees: int) -> None:
+    """Over many seeds every spanning tree of a small grid appears about equally often.
+
+    The tree counts come from the Matrix-Tree theorem. Fixed seeds make the test
+    deterministic; 36.1 is the 0.999 quantile of chi-square with 14 degrees of
+    freedom (a looser bound for the 4-tree case).
+    """
+    samples = 200 * trees
+    counts = Counter(edge_set(generate_maze_wilson(rows, cols, seed)) for seed in range(samples))
+    assert len(counts) == trees
+    expected = samples / trees
+    chi_square = sum((n - expected) ** 2 / expected for n in counts.values())
+    assert chi_square < 36.1
+
+
+def test_wilson_reaches_every_spanning_tree_of_a_3x3_grid() -> None:
+    """All 192 spanning trees of the 3 x 3 grid turn up in 5000 seeds."""
+    seen = {edge_set(generate_maze_wilson(3, 3, seed)) for seed in range(5000)}
+    assert len(seen) == 192
+
+
+def test_wilson_handles_the_largest_web_grid() -> None:
+    """A 40 x 40 maze (the web limit) is still a spanning tree."""
+    assert is_tree(generate_maze_wilson(40, 40, seed=1))
 
 
 # ---------------------------------------------------------------------------

@@ -32,6 +32,7 @@
       this.player = null;      // {x, y} in cell units, tweened
       this.trail = null;       // cells walked by the player
       this.hint = null;        // [r, c]
+      this.tree = null;        // spanning tree overlay: {data (SpanningView.analyse), layer (tweened)}
       this.showMarkers = true;
       this.time = 0;
       this.cell = 10;
@@ -45,6 +46,7 @@
       this.paths = [];
       this.trail = null;
       this.hint = null;
+      this.tree = null;
       this.player = null;
       this._walls = this._buildWalls();
       this.resize();
@@ -213,6 +215,8 @@
       }
       ctx.stroke();
 
+      if (this.tree) this._tree();
+
       // player trail
       if (this.trail && this.trail.length > 1) {
         this._polyline(this.trail, 1, "rgba(255,255,255,0.55)", Math.max(1.2, cell * 0.1), null);
@@ -240,6 +244,90 @@
         ctx.restore();
       }
       this.dirty = false;
+    }
+
+    /* Spanning tree overlay up to the current layer. Tree edges are solid,
+       non-tree edges dashed with a cross, and the newest layer has larger
+       outlined squares, so nothing depends on colour alone. */
+    _tree() {
+      const ctx = this.ctx;
+      const { cell, pad } = this;
+      const { data, layer } = this.tree;
+      const k = Math.floor(layer + 1e-6);
+      const width = Math.max(1.2, cell * 0.1);
+      ctx.save();
+      ctx.fillStyle = "rgba(14, 24, 34, 0.28)";     // quieten the marble so the graph reads
+      ctx.fillRect(pad, pad, this.maze.cols * cell, this.maze.rows * cell);
+
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#0c1721";
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const e of data.treeEdges) {
+        const grown = Math.min(1, layer - (e.depth - 1));   // the newest edges extend smoothly
+        if (grown <= 0) continue;
+        const [ax, ay] = this.center(e.from);
+        const [bx, by] = this.center(e.to);
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(ax + (bx - ax) * grown, ay + (by - ay) * grown);
+      }
+      ctx.stroke();
+
+      const extra = data.extraEdges.filter((e) => e.depth <= k);
+      const dash = [Math.max(2, cell * 0.16), Math.max(1.5, cell * 0.11)];
+      for (const [color, lw, pattern] of [["#160d02", width * 1.9, []], ["#ffc266", width, dash]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        ctx.setLineDash(pattern);
+        ctx.beginPath();
+        for (const e of extra) {
+          ctx.moveTo(...this.center(e.from));
+          ctx.lineTo(...this.center(e.to));
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      if (cell >= 12) {
+        const arm = cell * 0.11;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = Math.max(1, cell * 0.05);
+        ctx.beginPath();
+        for (const e of extra) {
+          const [ax, ay] = this.center(e.from);
+          const [bx, by] = this.center(e.to);
+          const x = (ax + bx) / 2, y = (ay + by) / 2;
+          ctx.moveTo(x - arm, y - arm); ctx.lineTo(x + arm, y + arm);
+          ctx.moveTo(x + arm, y - arm); ctx.lineTo(x - arm, y + arm);
+        }
+        ctx.stroke();
+      }
+
+      // vertices: small squares; with room, the layer number inside
+      const numbered = cell >= 24;
+      ctx.font = `500 ${Math.round(cell * 0.24)}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let r = 0; r < this.maze.rows; r++) {
+        for (let c = 0; c < this.maze.cols; c++) {
+          const d = data.cellDepth[r][c];
+          const inTree = d >= 0 && d <= k;
+          const newest = inTree && d === k && k < data.maxDepth;
+          const [x, y] = this.center([r, c]);
+          const s = Math.max(2, cell * (numbered && inTree ? 0.46 : newest ? 0.36 : inTree ? 0.22 : 0.16));
+          ctx.fillStyle = inTree ? "#0c1721" : "rgba(255,255,255,0.55)";
+          ctx.fillRect(x - s / 2, y - s / 2, s, s);
+          if (newest) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = Math.max(1, cell * 0.06);
+            ctx.strokeRect(x - s / 2, y - s / 2, s, s);
+          }
+          if (numbered && inTree) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(String(d), x, y + 0.5);
+          }
+        }
+      }
+      ctx.restore();
     }
 
     _polyline(cells, progress, color, width, dash) {

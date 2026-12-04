@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "trailingSlash": false,
   "functions": {
     "api/index.py": {
       "includeFiles": "{src,web}/**/*.py",
@@ -10,6 +11,9 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index?path=:path*" },
     { "source": "/", "destination": "/web/static/index.html" },
+    { "source": "/index.html", "destination": "/web/static/index.html" },
+    { "source": "/learn", "destination": "/web/static/learn.html" },
+    { "source": "/learn.html", "destination": "/web/static/learn.html" },
     { "source": "/:dir(css|js)/:file*", "destination": "/web/static/:dir/:file*" }
   ]
 }

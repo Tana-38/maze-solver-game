@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learn | Maze Solver</title>
+  <meta name="description" content="Learn graph theory and spanning trees through the maze solver game: interactive labs, step by step traces and quizzes.">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Loaded without blocking, so a missing or slow network never delays the page; system fonts stand in. -->
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/learn.css">
+</head>
+<body class="learn">
+  <a class="skip" id="skip" href="#app">Skip to content</a>
+
+  <header class="nav">
+    <a class="nav__brand" href="index.html">Maze Solver</a>
+    <nav class="nav__links" aria-label="Site">
+      <a href="index.html#play">Play</a>
+      <a href="index.html#race">Race</a>
+      <a href="#/" data-nav-learn>Learn</a>
+    </nav>
+  </header>
+
+  <main id="app" tabindex="-1">
+    <p class="muted">Loading the lessons.</p>
+  </main>
+  <noscript><p class="noscript">The learning modules need JavaScript. Turn it on and reload, or go back to <a href="index.html">the game</a>.</p></noscript>
+
+  <p class="visually-hidden" id="announce" role="status" aria-live="polite"></p>
+
+  <footer class="learn-footer">
+    <p class="muted">Intelligent Maze Generator and Solver. Discrete Mathematics course project.</p>
+    <a class="btn btn--ghost" href="index.html">Back to the game</a>
+  </footer>
+
+  <script src="js/learn/engine.js"></script>
+  <script src="js/learn/progress.js"></script>
+  <script src="js/learn/lessons.js"></script>
+  <script src="js/learn/view.js"></script>
+  <script src="js/learn/learn.js"></script>
+</body>
+</html>

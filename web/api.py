@@ -21,6 +21,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -45,6 +46,7 @@ from src.maze.generator import (
     generate_maze_dfs,
     generate_maze_kruskal,
     generate_maze_prim,
+    generate_maze_wilson,
     pick_start_and_goal,
 )
 from src.maze.graph import Cell, MazeGraph
@@ -53,6 +55,7 @@ GENERATORS: dict[str, Callable[[int, int, int | None], MazeGraph]] = {
     "dfs": generate_maze_dfs,
     "kruskal": generate_maze_kruskal,
     "prim": generate_maze_prim,
+    "wilson": generate_maze_wilson,
 }
 SOLVERS: dict[str, Callable[[MazeGraph, Cell, Cell], SearchResult]] = {
     "bfs": bfs,
@@ -149,24 +152,50 @@ class TokenStore:
         return f"{payload}.{self._sign(payload)}"
 
     def get(self, token: str) -> GameSession:
-        """Verify a token and replay it into a GameSession, or raise a 404 ApiError."""
+        """Verify a token and replay it into a GameSession, or raise a 404 ApiError.
+
+        The contents are checked even when the signature is good: without
+        MAZE_SECRET the key is public, so a signed token is not proof that the
+        server wrote it.
+        """
         payload, _, signature = token.partition(".")
-        if not signature or not hmac.compare_digest(signature, self._sign(payload)):
+        if not token.isascii() or not signature or not hmac.compare_digest(signature, self._sign(payload)):
             raise ApiError("game not found; start a new maze", 404)
         try:
-            state = json.loads(_unb64(payload))
+            state = _check_state(json.loads(_unb64(payload)))
             session = new_session(state["s"])
             for code in state["m"]:
                 if not session.controller.try_move(CODE_MOVES[code]):
                     raise ValueError("move through a wall")
                 session.moves.append(CODE_MOVES[code])
-        except (ValueError, KeyError, TypeError):
+        except (ApiError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
             raise ApiError("game not found; start a new maze", 404) from None
-        session.controller.state.hints_used = int(state["h"])
+        session.controller.state.hints_used = state["h"]
         session.solution_revealed = bool(state["r"])
         session.first_move_at = state["t0"]
         session.finished_at = state["t1"]
         return session
+
+
+def _check_state(state: Any) -> dict[str, Any]:
+    """Return a decoded token state if every field is sane, else raise ValueError.
+
+    The settings must be exactly what parse_settings would produce, which also
+    keeps a forged token from asking for an enormous maze.
+    """
+    if not isinstance(state, dict) or not isinstance(state.get("s"), dict):
+        raise ValueError("malformed game state")
+    if parse_settings(state["s"]) != state["s"]:
+        raise ValueError("unexpected game settings")
+    if not isinstance(state["m"], str) or len(state["m"]) > MAX_MOVES:
+        raise ValueError("bad move list")
+    if type(state["h"]) is not int or not 0 <= state["h"] <= 10**9:
+        raise ValueError("bad hint count")
+    for key in ("t0", "t1"):
+        stamp = state[key]
+        if stamp is not None and not (type(stamp) in (int, float) and math.isfinite(stamp)):
+            raise ValueError("bad timestamp")
+    return state
 
 
 # ---------------------------------------------------------------------------
@@ -242,9 +271,13 @@ def _player_json(session: GameSession) -> dict[str, Any]:
 # Parameter parsing
 # ---------------------------------------------------------------------------
 def _int(value: Any, name: str, low: int, high: int) -> int:
+    """Read a whole number (or a string holding one) in [low, high]."""
+    # int() would quietly turn true into 1 and 2.9 into 2, and overflows on Infinity.
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise ApiError(f"{name} must be an integer")
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ApiError(f"{name} must be an integer") from None
     if not low <= number <= high:
         raise ApiError(f"{name} must be between {low} and {high}")
@@ -266,9 +299,12 @@ def parse_settings(body: dict[str, Any]) -> dict[str, Any]:
     if difficulty == "custom":
         rows = _int(body.get("rows", 15), "rows", 2, MAX_SIZE)
         cols = _int(body.get("cols", 15), "cols", 2, MAX_SIZE)
+        value = body.get("braid", 0.0)
         try:
-            braid = float(body.get("braid", 0.0))
-        except (TypeError, ValueError):
+            if isinstance(value, bool):
+                raise TypeError("a boolean is not a number")
+            braid = float(value)
+        except (TypeError, ValueError, OverflowError):
             raise ApiError("braid must be a number") from None
         if not 0.0 <= braid <= 1.0:
             raise ApiError("braid must be between 0 and 1")

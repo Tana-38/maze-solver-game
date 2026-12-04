@@ -9,11 +9,11 @@
 <br>
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-5f819b?style=flat-square&labelColor=151515)
-![Tests](https://img.shields.io/badge/tests-123%20passing-a9c3d6?style=flat-square&labelColor=151515)
+![Tests](https://img.shields.io/badge/pytest-212%20passing-a9c3d6?style=flat-square&labelColor=151515)
 ![pygame](https://img.shields.io/badge/desktop-pygame-5f819b?style=flat-square&labelColor=151515)
 ![GSAP](https://img.shields.io/badge/web-GSAP%20%2B%20Lenis-a9c3d6?style=flat-square&labelColor=151515)
 
-[**Run locally**](#run-it) &nbsp;/&nbsp; [How it works](#how-it-works) &nbsp;/&nbsp; [The maths](#discrete-mathematics-inside) &nbsp;/&nbsp; [API](#web-api) &nbsp;/&nbsp; [Team](#team)
+[**Run locally**](#run-it) &nbsp;/&nbsp; [Learn modules](#learn-modules) &nbsp;/&nbsp; [How it works](#how-it-works) &nbsp;/&nbsp; [The maths](#discrete-mathematics-inside) &nbsp;/&nbsp; [API](#web-api) &nbsp;/&nbsp; [Team](#team)
 
 </div>
 
@@ -43,7 +43,10 @@ Both images above are rendered from this repository's own `generate_maze_dfs`, `
 | **Race** | Run BFS, DFS and A\* on the same maze at once and compare cells explored, path length and runtime. |
 | **Inspect** | Read the maze as a graph: vertices, edges, degree sum, cycles, dead ends, diameter, difficulty, and checks for connected, tree and bipartite. |
 | **Count** | Ask how many different perfect mazes fit on a small grid. The Matrix-Tree theorem answers exactly. |
-| **Tune** | Easy, medium, hard or custom size; DFS, Kruskal or Prim generator; corner or diameter start and exit; any seed. |
+| **Step inside** | View the maze in 2D, in an orbitable 3D view, or in first person with a minimap. The race can run in 3D too. The 3D views need WebGL. |
+| **See the tree** | Switch on the spanning tree view to watch the breadth first tree of the current maze grow layer by layer, with non-tree edges dashed on mazes with loops. |
+| **Learn** | Work through eleven modules on graphs and spanning trees, each with an interactive lab and a quiz. |
+| **Tune** | Easy, medium, hard or custom size; DFS, Kruskal, Prim or Wilson generator; corner or diameter start and exit; any seed. |
 
 The same game also runs as a **desktop app** in pygame, with the animated BFS solution and a side-by-side BFS vs DFS race.
 
@@ -61,13 +64,15 @@ pip install -r requirements.txt
 | What | Command |
 |---|---|
 | Web version at http://127.0.0.1:8000 | `python web/server.py` (add `--open` to launch the browser) |
+| Learn modules | http://127.0.0.1:8000/learn while the web server runs |
 | Desktop version | `python main.py` |
-| Tests | `pytest` |
+| Python tests | `pytest` |
+| JavaScript tests | `node --test tests/js/` (needs Node.js, no npm packages; checked with Node 26) |
 | Maze as ASCII art | `python scripts/demo_generator.py` |
 | Regenerate the README animations | `python scripts/readme_art.py` |
 | Deploy to Vercel | `vercel deploy --prod` |
 
-The web server uses only the standard library. The page loads GSAP, ScrollTrigger and Lenis from public CDNs, so the browser needs an internet connection.
+The web server uses only the standard library. The main page loads GSAP, ScrollTrigger, Lenis and Three.js from public CDNs. Without Three.js or WebGL the 3D buttons are disabled and the 2D game works as usual. If they do not load, `js/motion-fallback.js` stands in, so the game still plays, without the page animations. The learn page loads no CDN scripts and runs entirely in the browser; only its fonts come from Google Fonts, with system fonts as the fallback.
 
 <details>
 <summary><b>Certificate errors on Windows or campus networks</b></summary>
@@ -82,16 +87,39 @@ git -c http.sslBackend=schannel pull
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
 
+## Learn modules
+
+The learn page (`/learn`, or `learn.html`) teaches graph theory and spanning trees through the maze. Each module puts **what you are learning** beside **what you are seeing**, and has theory, a lab and a quiz. Progress is stored in the browser's `localStorage`; nothing is sent to the server. The main page lists the modules and shows how far you have got.
+
+| # | Module | Link | Lab |
+|:---:|---|---|---|
+| 1 | Graphs, vertices and edges | `learn.html#/module/graphs` | Explore |
+| 2 | Paths, cycles and connectivity | `learn.html#/module/connectivity` | Explore |
+| 3 | Trees and spanning trees | `learn.html#/module/spanning-trees` | Build a spanning tree |
+| 4 | Breadth-first and depth-first search | `learn.html#/module/bfs-dfs` | Step through BFS and DFS |
+| 5 | Kruskal and minimum spanning trees | `learn.html#/module/kruskal` | Step through Kruskal |
+| 6 | Prim: growing one tree | `learn.html#/module/prim` | Step through Prim |
+| 7 | Dijkstra and A\* shortest paths | `learn.html#/module/dijkstra` | Step through Dijkstra and A\* |
+| 8 | Counting spanning trees | `learn.html#/module/counting` | Explore |
+| 9 | Random spanning trees and Wilson | `learn.html#/module/wilson` | Step through Wilson and DFS carving |
+| 10 | Bipartite graphs and 2-colouring | `learn.html#/module/bipartite` | Step through 2-colouring |
+| 11 | Where spanning trees go next | `learn.html#/module/future` | Build a minimum spanning tree |
+
+What the project does well, where it falls short and what could come next is written up in [docs/FUTURE_SCOPE.md](docs/FUTURE_SCOPE.md).
+
+<img src="docs/assets/divider.svg" alt="" width="100%">
+
 ## How it works
 
 ```mermaid
 flowchart LR
     subgraph Browser
         UI["web/static<br/>GSAP, Lenis, canvas"]
+        LEARN["learn.html + js/learn<br/>runs without the server API"]
     end
     subgraph Python["Python (local server or Vercel function)"]
         API["web/api.py"]
-        GEN["src/maze<br/>DFS, Kruskal, Prim, braids"]
+        GEN["src/maze<br/>DFS, Kruskal, Prim, Wilson, braids"]
         SOL["src/algorithms<br/>BFS, DFS, A*, Dijkstra"]
         ANA["src/analysis<br/>tree, bipartite, diameter"]
         GAME["src/game<br/>moves, hints, score"]
@@ -130,9 +158,21 @@ A score of 1 is **Perfect**, 0.8 and up **Great**, 0.5 and up **Good**, otherwis
 | A\* search with the Manhattan heuristic | `a_star()` |
 | Kruskal's algorithm with union-find | `generate_maze_kruskal()` |
 | Prim's algorithm | `generate_maze_prim()` |
+| Wilson's algorithm: loop-erased random walks, a uniformly random spanning tree | `generate_maze_wilson()` |
+| BFS spanning tree, tree and non-tree edges | spanning tree view, `web/static/js/spanning.js` |
 | Kirchhoff's Matrix-Tree theorem (counting spanning trees) | `count_spanning_trees()` |
 
 <img src="docs/assets/divider.svg" alt="" width="100%">
+
+## Pages and routes
+
+| Path | Serves |
+|---|---|
+| `/` or `/index.html` | The game, race, graph analysis and module list |
+| `/learn` or `/learn.html` | The learn page; modules are hash routes such as `#/module/prim` |
+| `/learn/` | Redirects to `/learn` |
+
+The same routes are configured for Vercel in [`vercel.json`](vercel.json).
 
 ## Web API
 
@@ -140,7 +180,7 @@ All responses are JSON. Every call that changes a game returns a new `id` token 
 
 | Method | Path | Does |
 |---|---|---|
-| `POST` | `/api/games` | New game. Body: `difficulty` (`easy`, `medium`, `hard`, `custom`), `algorithm` (`dfs`, `kruskal`, `prim`), `mode` (`corners`, `diameter`), optional `seed`, and `rows`, `cols`, `braid` for `custom`. |
+| `POST` | `/api/games` | New game. Body: `difficulty` (`easy`, `medium`, `hard`, `custom`), `algorithm` (`dfs`, `kruskal`, `prim`, `wilson`), `mode` (`corners`, `diameter`), optional `seed`, and `rows`, `cols`, `braid` for `custom`. |
 | `POST` | `/api/games/<id>/move` | Body `{"direction": "up"}`. Returns whether it moved, the player state, and the scored result at the exit. |
 | `POST` | `/api/games/<id>/hint` | Next cell on the shortest path from where you stand. |
 | `POST` | `/api/games/<id>/restart` | Same maze, back to the start. |
@@ -149,7 +189,7 @@ All responses are JSON. Every call that changes a game returns a new `id` token 
 | `GET` | `/api/demo?rows=5&cols=20` | A wide maze and its BFS search (the landing animation). |
 | `GET` | `/api/spanning-trees?rows=3&cols=3` | Number of spanning trees of a grid up to 6 x 6. |
 
-Set the `MAZE_SECRET` environment variable in production so game tokens are signed with your own key.
+Bad input gets a JSON error with a 4xx status. Set the `MAZE_SECRET` environment variable in production so game tokens are signed with your own key; without it the key is the public development one and a player could forge a token.
 
 ## Controls
 
@@ -159,6 +199,8 @@ Set the `MAZE_SECRET` environment variable in production so game tokens are sign
 | `H` | Hint | Hint |
 | `S` | Show the BFS solution | Show the BFS solution |
 | `R` | New maze | New maze |
+| `T` | Spanning tree view on or off | |
+| `V` | Cycle 2D, 3D and first person (in first person: up and down walk, left and right turn) | |
 | `C` | | BFS vs DFS race |
 | `1` `2` `3`, `ENTER` | | Pick difficulty, start |
 | `ESC` | Close the result card | Back to the menu |
@@ -172,7 +214,7 @@ maze-solver-game/
 ├── main.py                  pygame app: menu, play, solve, compare, game over
 ├── src/
 │   ├── config.py            grid size, colours, FPS, difficulty levels
-│   ├── maze/                MazeGraph, DFS / Kruskal / Prim generators, braids
+│   ├── maze/                MazeGraph, DFS / Kruskal / Prim / Wilson generators, braids
 │   ├── algorithms/          BFS, DFS, Dijkstra, A*, path reconstruction
 │   ├── analysis/            connectivity, tree, bipartite, dead ends, diameter, Matrix-Tree
 │   ├── game/                PlayerController, scoring
@@ -180,12 +222,12 @@ maze-solver-game/
 ├── web/
 │   ├── api.py               JSON API and signed, stateless game tokens
 │   ├── server.py            standard-library HTTP server (also used on Vercel)
-│   └── static/              index.html, css/style.css, js/maze.js, js/app.js
+│   └── static/              index.html, learn.html, css/, js/ (game) and js/learn/ (modules)
 ├── api/index.py             Vercel serverless entry point
 ├── vercel.json              static files plus the /api function
-├── tests/                   123 tests: generator, solvers, properties, game, UI, API
+├── tests/                   pytest: generator, solvers, properties, game, UI, API, server; js/ for node
 ├── scripts/                 ASCII demo, maze viewer, pygame race demo, README art
-└── docs/                    report notes, Role 3 notes, README animations
+└── docs/                    report notes, Role 3 notes, future scope, README animations
 ```
 
 <details>
@@ -199,7 +241,8 @@ maze-solver-game/
 - `add_edge` / `remove_edge` raise `ValueError` unless the cells are in bounds and orthogonally adjacent.
 - `add_braids(graph, factor, seed=None)` changes the maze in place and returns it. Pass the generator's seed to make a whole level reproducible.
 - `pick_start_and_goal(graph, mode="corners" | "diameter")`.
-- All three generators take `(rows, cols, seed=None)`; the same seed always gives the same maze.
+- All four generators take `(rows, cols, seed=None)`; the same seed always gives the same maze.
+- Only `generate_maze_wilson` samples spanning trees uniformly. The desktop app uses `generate_maze_dfs`.
 
 **Solvers and analysis (`src/algorithms`, `src/analysis`)**
 - Every solver returns a `SearchResult`: `path` (`None` if unreachable), `explored_count`, `explored_order`, `runtime_ms`.
@@ -228,7 +271,7 @@ maze-solver-game/
 
 | Role | Covers |
 |---|---|
-| Graph and maze generation | `src/maze`: graph structure, randomized DFS, braids, Kruskal, Prim |
+| Graph and maze generation | `src/maze`: graph structure, randomized DFS, braids, Kruskal, Prim, Wilson |
 | Algorithms and graph analysis | `src/algorithms`, `src/analysis`: BFS, DFS, Dijkstra, A\*, property checks |
 | Visualization and animation | `src/ui`: pygame rendering, search animation, BFS vs DFS race |
 | Game logic, integration and web | `src/game`, `main.py`, `web/`: moves, scoring, the browser version and its API |

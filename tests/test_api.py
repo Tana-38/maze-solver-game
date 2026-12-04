@@ -3,6 +3,8 @@
 Owner: Role 4: Game Logic & Integration.
 """
 
+import json
+
 import pytest
 
 from web import api
@@ -173,3 +175,95 @@ def test_batched_moves_stop_at_first_wall() -> None:
     assert response["applied"] == 0 and response["moved"] is False
     with pytest.raises(api.ApiError):
         api.move(store, game["id"], {"directions": []})
+
+
+def test_wilson_generator_is_playable_and_reproducible() -> None:
+    """The "wilson" algorithm gives a spanning-tree maze that survives the token round trip."""
+    store = api.TokenStore()
+    options = {"difficulty": "custom", "rows": 8, "cols": 8, "braid": 0, "algorithm": "wilson"}
+    game = _new(store, **options)
+    assert game["settings"]["algorithm"] == "wilson" and game["analysis"]["is_tree"]
+    assert _new(api.TokenStore(), **options)["maze"] == game["maze"]
+    session = store.get(game["id"])
+    assert _walk(store, game["id"], session.optimal_path)["result"]["score"] == 1.0
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"seed": float("inf")},
+        {"seed": float("nan")},
+        {"seed": 1.5},
+        {"seed": True},
+        {"seed": [1]},
+        {"difficulty": "custom", "rows": float("-inf")},
+        {"difficulty": "custom", "cols": 4.5},
+        {"difficulty": "custom", "braid": 10**400},
+        {"difficulty": "custom", "braid": float("nan")},
+        {"difficulty": "custom", "braid": True},
+        {"difficulty": ["easy"]},
+        {"algorithm": {}},
+    ],
+)
+def test_odd_json_values_are_client_errors(extra: dict) -> None:
+    """Infinity, NaN, booleans, fractions and containers give a 400, never a crash."""
+    with pytest.raises(api.ApiError) as err:
+        api.create_game(api.TokenStore(), extra)
+    assert err.value.status == 400
+
+
+def test_whole_valued_numbers_and_numeric_strings_still_work() -> None:
+    """The stricter parsing keeps accepting what the browser sends."""
+    game = api.create_game(api.TokenStore(), {"difficulty": "custom", "rows": 5.0, "cols": "6", "seed": "9"})
+    assert (game["maze"]["rows"], game["maze"]["cols"], game["settings"]["seed"]) == (5, 6, 9)
+
+
+@pytest.mark.parametrize("token", ["", ".", "abc", "abc.", ".abc", "\u00e9.abc", "abc.\u00e9", "a.b.c"])
+def test_garbage_tokens_are_404(token: str) -> None:
+    """Any malformed token, including non-ASCII text, is simply an unknown game."""
+    with pytest.raises(api.ApiError) as err:
+        api.TokenStore().get(token)
+    assert err.value.status == 404
+
+
+def _forge(store: api.TokenStore, state: object) -> str:
+    payload = api._b64(json.dumps(state).encode("utf-8"))
+    return f"{payload}.{store._sign(payload)}"
+
+
+@pytest.mark.parametrize(
+    "path, value",
+    [
+        (("s", "rows"), 100000),
+        (("s", "algorithm"), "magic"),
+        (("s", "seed"), None),
+        (("s",), []),
+        (("m",), 5),
+        (("m",), "r" * 5000),
+        (("h",), float("inf")),
+        (("h",), -3),
+        (("t0",), "yesterday"),
+        (("t1",), float("nan")),
+    ],
+)
+def test_signed_but_nonsensical_tokens_are_404(path: tuple, value: object) -> None:
+    """With the public development key anyone can sign a token, so its contents are checked."""
+    store = api.TokenStore()
+    payload = _new(store, difficulty="custom")["id"].partition(".")[0]
+    state = json.loads(api._unb64(payload))
+    target = state
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    with pytest.raises(api.ApiError) as err:
+        store.get(_forge(store, state))
+    assert err.value.status == 404
+
+
+@pytest.mark.parametrize("state", [None, [], 7, "text", {}])
+def test_signed_non_object_state_is_404(state: object) -> None:
+    """A signed payload that is not a game object is refused."""
+    store = api.TokenStore()
+    with pytest.raises(api.ApiError) as err:
+        store.get(_forge(store, state))
+    assert err.value.status == 404

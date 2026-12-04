@@ -28,6 +28,7 @@ from src.maze.generator import (  # noqa: E402  (import after the sys.path tweak
     generate_maze_dfs,
     generate_maze_kruskal,
     generate_maze_prim,
+    generate_maze_wilson,
     pick_start_and_goal,
 )
 from src.maze.graph import Cell, MazeGraph  # noqa: E402
@@ -36,6 +37,7 @@ GENERATORS: dict[str, Callable[[int, int, int | None], MazeGraph]] = {
     "dfs": generate_maze_dfs,
     "kruskal": generate_maze_kruskal,
     "prim": generate_maze_prim,
+    "wilson": generate_maze_wilson,
 }
 
 

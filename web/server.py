@@ -35,6 +35,7 @@ from web import api  # noqa: E402
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 MAX_BODY = 16 * 1024
+PAGES = {"": "index.html", "/": "index.html", "/learn": "learn.html"}  # extension-free routes
 GAME_ROUTE = re.compile(r"^/api/games/([A-Za-z0-9_.-]+)/(move|hint|restart|solve|compare)$")
 
 STORE = api.TokenStore(os.environ.get("MAZE_SECRET"))
@@ -44,6 +45,7 @@ class Handler(BaseHTTPRequestHandler):
     """Routes static files and /api/* requests."""
 
     server_version = "MazeSolver/1.0"
+    timeout = 30  # seconds; a client that stops sending cannot hold a thread for ever
 
     def request_target(self) -> tuple[str, dict[str, str]]:
         """Return the request's path and query.
@@ -63,6 +65,9 @@ class Handler(BaseHTTPRequestHandler):
         path, query = self.request_target()
         if path.startswith("/api/"):
             self.dispatch("GET", path, query)
+        elif path == "/learn/":
+            # The page uses relative asset URLs, which only resolve without the slash.
+            self.send_redirect("/learn")
         else:
             self.send_static(path)
 
@@ -111,7 +116,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self) -> dict[str, Any]:
         """Read and decode the request body (empty body means {})."""
-        length = int(self.headers.get("Content-Length") or 0)
+        header = (self.headers.get("Content-Length") or "0").strip()
+        # Digits only: a negative length would make read() wait for the connection to close.
+        if not (header.isascii() and header.isdigit()):
+            raise api.ApiError("invalid Content-Length header")
+        digits = header.lstrip("0") or "0"
+        length = int(digits) if len(digits) <= len(str(MAX_BODY)) else MAX_BODY + 1
         if length > MAX_BODY:
             raise api.ApiError("request body too large", 413)
         raw = self.rfile.read(length) if length else b""
@@ -119,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         try:
             data = json.loads(raw)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # bad syntax or UTF-8, huge number, deep nesting
             raise api.ApiError("body must be JSON") from None
         if not isinstance(data, dict):
             raise api.ApiError("body must be a JSON object")
@@ -127,15 +137,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_static(self, path: str) -> None:
         """Serve a file from web/static, refusing anything outside it."""
-        relative = "index.html" if path in ("", "/") else path.lstrip("/")
-        target = (STATIC_DIR / relative).resolve()
-        if not target.is_relative_to(STATIC_DIR) or not target.is_file():
+        relative = PAGES.get(path, path.lstrip("/"))
+        target = None
+        # Backslashes, drive letters and NUL never occur in our file names; refuse
+        # them before the filesystem sees them (\\\\host\\share would reach the network).
+        if not any(ch in relative for ch in "\\:\0"):
+            try:
+                candidate = (STATIC_DIR / relative).resolve()
+                if candidate.is_relative_to(STATIC_DIR) and candidate.is_file():
+                    target = candidate
+            except (OSError, ValueError):  # e.g. a name too long for the filesystem
+                pass
+        if target is None:
             self.send_json(404, {"error": "not found"})
             return
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         if content_type.startswith("text/") or content_type.endswith("javascript"):
             content_type += "; charset=utf-8"
         self.send_body(200, content_type, target.read_bytes())
+
+    def send_redirect(self, location: str) -> None:
+        """Send a temporary redirect to another path on this server."""
+        self.send_response(307)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def send_json(self, status: int, data: dict[str, Any]) -> None:
         """Send a JSON response."""

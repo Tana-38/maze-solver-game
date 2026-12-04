@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Maze Solver</title>
-  <meta name="description" content="Generate random mazes as spanning trees, solve them with BFS, DFS and A*, and play them yourself.">
+  <meta name="description" content="Learn graph theory and spanning trees with mazes: generate them, solve them with BFS, DFS and A*, play them, and work through eleven short modules.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&display=swap" rel="stylesheet">
@@ -38,10 +38,11 @@
   <header class="nav" id="nav">
     <a class="nav__brand" href="#top" data-scroll>Maze Solver</a>
     <nav class="nav__links" aria-label="Sections">
-      <a href="#play" data-scroll><span>01</span>Play</a>
-      <a href="#race" data-scroll><span>02</span>Race</a>
-      <a href="#graph" data-scroll><span>03</span>Graph</a>
-      <a href="#method" data-scroll><span>04</span>Method</a>
+      <a href="#play" data-scroll data-section="play" aria-label="Play"><span>01</span>Play</a>
+      <a href="#race" data-scroll data-section="race" aria-label="Race"><span>02</span>Race</a>
+      <a href="#graph" data-scroll data-section="graph" aria-label="Graph"><span>03</span>Graph</a>
+      <a class="nav__learn" href="learn.html" data-section="learn"><span>04</span>Learn</a>
+      <a href="#method" data-scroll data-section="method" aria-label="Method"><span>05</span>Method</a>
     </nav>
   </header>
 
@@ -75,9 +76,10 @@
         </blockquote>
         <div class="hero__actions" data-hero-fade>
           <a class="btn btn--solid" href="#play" data-scroll>Play a maze</a>
+          <a class="btn btn--solid btn--learn" href="learn.html">Learn graph theory</a>
           <a class="btn btn--ghost" href="#race" data-scroll>Watch the race</a>
         </div>
-        <p class="hero__meta mono" data-hero-fade>BFS / DFS / A* / Kruskal / Prim / Matrix-Tree</p>
+        <p class="hero__meta mono" data-hero-fade>BFS / DFS / A* / Kruskal / Prim / Wilson / Matrix-Tree</p>
       </div>
       <p class="hero__credit mono">Discrete Mathematics Project</p>
       <div class="scroll-cue" aria-hidden="true"><span></span></div>
@@ -115,6 +117,7 @@
               <button class="chip is-active" data-value="dfs">DFS</button>
               <button class="chip" data-value="kruskal">Kruskal</button>
               <button class="chip" data-value="prim">Prim</button>
+              <button class="chip" data-value="wilson">Wilson</button>
             </div>
           </div>
           <div class="field">
@@ -137,12 +140,32 @@
             <svg class="marble" preserveAspectRatio="none" aria-hidden="true"><rect width="100%" height="100%" filter="url(#marble)"/></svg>
             <canvas id="board-canvas" tabindex="0" aria-label="Maze board. Use the arrow keys to move."></canvas>
             <p class="board__toast mono" id="board-toast" aria-live="polite"></p>
+            <p class="board__fpv-help mono" aria-hidden="true">Up forward / Down back / Left Right turn</p>
+          </div>
+          <div class="view-switch" role="group" aria-label="View">
+            <button class="chip is-active" data-view="2d" aria-pressed="true">2D<small>top down</small></button>
+            <button class="chip" data-view="3d" aria-pressed="false">3D<small>drag to orbit</small></button>
+            <button class="chip" data-view="fpv" aria-pressed="false">FPV<small>first person</small></button>
           </div>
           <div class="board__actions">
             <button class="btn btn--ghost" id="hint-btn">Hint <kbd>H</kbd></button>
             <button class="btn btn--ghost" id="solve-btn">Solve <kbd>S</kbd></button>
             <button class="btn btn--ghost" id="restart-btn">Restart</button>
             <button class="btn btn--solid" id="new-btn">New maze <kbd>R</kbd></button>
+            <button class="btn btn--ghost tree-toggle" id="tree-btn" aria-pressed="false" aria-controls="tree-panel">Spanning tree view <kbd>T</kbd></button>
+          </div>
+          <div class="panel tree" id="tree-panel" hidden>
+            <div class="tree__controls">
+              <label class="range"><span>Layer <b id="tree-layer-out">0 / 0</b></span><input type="range" id="tree-layer" min="0" max="0" value="0"></label>
+              <button class="btn btn--ghost" id="tree-replay">Grow again</button>
+            </div>
+            <div class="tree__captions">
+              <div><p class="field__label">What you are seeing</p><p id="tree-see"></p></div>
+              <div><p class="field__label">What you are learning</p><p id="tree-learn"></p></div>
+            </div>
+            <p class="tree__legend mono">Square: vertex (a cell) / Solid line: tree edge / Dashed line with a cross: non-tree edge / Large outlined square: newest layer</p>
+            <p class="small"><a class="tree__more" href="learn.html#/module/spanning-trees">Learn about spanning trees</a></p>
+            <p class="sr-only" id="tree-announce" aria-live="polite"></p>
           </div>
           <div class="dpad" aria-label="Move">
             <button class="dpad__btn up" data-dir="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
@@ -160,7 +183,7 @@
           <div class="stat"><p class="stat__label">Hints</p><p class="stat__value mono" id="s-hints">0</p></div>
           <div class="stat"><p class="stat__label">Backtracks</p><p class="stat__value mono" id="s-backtracks">0</p></div>
           <div class="progress" aria-hidden="true"><span id="s-progress"></span></div>
-          <p class="stats__keys mono">Arrow keys to move<br>H hint / S solve / R new</p>
+          <p class="stats__keys mono">Arrow keys to move<br>H hint / S solve / R new<br>T spanning tree view<br>V switch 2D / 3D / FPV</p>
         </aside>
       </div>
     </section>
@@ -178,6 +201,7 @@
       <div class="race__controls" data-reveal>
         <button class="btn btn--solid" id="race-btn">Run the race</button>
         <button class="btn btn--ghost" id="race-new-btn">Fresh maze</button>
+        <button class="btn btn--ghost race__3d" id="race-3d-btn" aria-pressed="false">3D view</button>
         <label class="range range--inline"><span>Speed <b id="speed-out">60</b> cells/s</span><input type="range" id="speed" min="10" max="400" value="60"></label>
       </div>
 
@@ -280,11 +304,47 @@
       </div>
     </section>
 
+    <!-- LEARN -->
+    <section class="section learn-home" id="learn">
+      <div class="section__head">
+        <p class="section__num mono">04</p>
+        <h2 class="section__title" data-split-scroll>Learn</h2>
+        <blockquote class="bar-quote" data-reveal>
+          <p>Eleven short modules on graph theory and spanning trees. Each has a lab that shows what you are seeing next to what you are learning, and a short quiz.</p>
+        </blockquote>
+      </div>
+
+      <div class="panel learn-home__progress" id="learn-progress" hidden>
+        <div>
+          <p class="field__label">Your progress</p>
+          <p class="learn-home__count mono" id="learn-count"></p>
+          <p class="muted small" id="learn-next"></p>
+        </div>
+        <div class="learn-home__bar" id="learn-bar" role="progressbar" aria-label="Modules done" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+        <a class="btn btn--solid" id="learn-continue" href="learn.html">Start learning</a>
+      </div>
+
+      <ol class="modules" data-reveal>
+        <li><a class="module" data-module="graphs" href="learn.html#/module/graphs"><span class="module__num mono">01</span><span class="module__title">Graphs, vertices and edges</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="connectivity" href="learn.html#/module/connectivity"><span class="module__num mono">02</span><span class="module__title">Paths, cycles and connectivity</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="spanning-trees" href="learn.html#/module/spanning-trees"><span class="module__num mono">03</span><span class="module__title">Trees and spanning trees</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="bfs-dfs" href="learn.html#/module/bfs-dfs"><span class="module__num mono">04</span><span class="module__title">Breadth-first and depth-first search</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="kruskal" href="learn.html#/module/kruskal"><span class="module__num mono">05</span><span class="module__title">Kruskal and minimum spanning trees</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="prim" href="learn.html#/module/prim"><span class="module__num mono">06</span><span class="module__title">Prim: growing one tree</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="dijkstra" href="learn.html#/module/dijkstra"><span class="module__num mono">07</span><span class="module__title">Dijkstra and A* shortest paths</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="counting" href="learn.html#/module/counting"><span class="module__num mono">08</span><span class="module__title">Counting spanning trees</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="wilson" href="learn.html#/module/wilson"><span class="module__num mono">09</span><span class="module__title">Random spanning trees and Wilson</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="bipartite" href="learn.html#/module/bipartite"><span class="module__num mono">10</span><span class="module__title">Bipartite graphs and 2-colouring</span><span class="module__status mono" hidden></span></a></li>
+        <li><a class="module" data-module="future" href="learn.html#/module/future"><span class="module__num mono">11</span><span class="module__title">Where spanning trees go next</span><span class="module__status mono" hidden></span></a></li>
+      </ol>
+      <p class="learn-home__all"><a class="btn btn--ghost" href="learn.html">Open the learning dashboard</a></p>
+    </section>
+
     <!-- METHOD (horizontal pinned scroll on desktop) -->
     <section class="method" id="method">
       <div class="method__pin">
         <div class="method__head">
-          <p class="section__num mono">04</p>
+          <p class="section__num mono">05</p>
           <h2 class="section__title" data-split-scroll>Method</h2>
         </div>
         <div class="method__track" id="method-track">
@@ -355,10 +415,16 @@
     </div>
   </div>
 
+  <script src="js/learn/progress.js"></script>
+  <script src="js/home-learn.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js"></script>
+  <script src="js/motion-fallback.js"></script>
+  <script src="js/spanning.js"></script>
+  <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
   <script src="js/maze.js"></script>
+  <script src="js/maze3d.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

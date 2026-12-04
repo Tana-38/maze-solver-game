@@ -343,3 +343,53 @@ def generate_maze_prim(rows: int, cols: int, seed: int | None = None) -> MazeGra
                 frontier.append((outside, n))
 
     return maze
+
+
+def generate_maze_wilson(rows: int, cols: int, seed: int | None = None) -> MazeGraph:
+    """(Extension) Generate a uniformly random perfect maze with Wilson's algorithm.
+
+    The tree starts as one random root cell. From each cell not yet in the tree a
+    random walk runs until it hits the tree. Only the last exit taken from every
+    cell is remembered, so any loop the walk makes is overwritten (loop erasure).
+    The remaining loop-free path is then added to the tree. With an ideal random
+    source, every spanning tree of the grid is equally likely, whatever the root
+    and whatever order the walks start in. Randomized DFS, Kruskal and Prim do
+    not have this property.
+
+    The walk is a loop, not recursion, and it ends with probability 1 because a
+    random walk on a connected finite graph reaches every vertex.
+
+    Args:
+        rows: Number of grid rows.
+        cols: Number of grid columns.
+        seed: Optional RNG seed; the same seed must give the same maze.
+
+    Returns:
+        A MazeGraph that is a spanning tree of the grid graph.
+
+    Concept: Trees / random walks — loop-erased random walks sample uniformly from
+    all spanning trees (D. B. Wilson, 1996); count_spanning_trees() says how many
+    there are.
+    Complexity: Expected time is at most the order of the mean hitting time of the
+    random walk, about O(|V| log |V|) on a square grid; there is no fixed worst case.
+    """
+    rng = random.Random(seed)
+    maze = MazeGraph(rows, cols)
+
+    cells = [(r, c) for r in range(rows) for c in range(cols)]
+    in_tree: set[Cell] = {rng.choice(cells)}     # the root
+    for start in cells:
+        # Random walk until the tree is hit, remembering the latest exit of each cell.
+        step: dict[Cell, Cell] = {}
+        current = start
+        while current not in in_tree:
+            step[current] = rng.choice(maze.grid_neighbors(current))
+            current = step[current]
+        # Following the latest exits from the start gives the loop-erased path.
+        current = start
+        while current not in in_tree:
+            maze.add_edge(current, step[current])
+            in_tree.add(current)
+            current = step[current]
+
+    return maze

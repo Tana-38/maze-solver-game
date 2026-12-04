@@ -46,7 +46,8 @@
   }
   function scrollToTarget(target) {
     if (lenis) lenis.scrollTo(target, { duration: 1.6, easing: (t) => 1 - Math.pow(1 - t, 4) });
-    else document.querySelector(target)?.scrollIntoView({ behavior: "smooth" });
+    else if (target === 0) window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+    else document.querySelector(target)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
   }
   $$("[data-scroll]").forEach((a) =>
     a.addEventListener("click", (e) => {
@@ -169,6 +170,9 @@
       onComplete: () => {
         loader.remove();
         document.body.classList.remove("is-loading");
+        // A link such as index.html#play (from the learn page) should land there.
+        const section = ["play", "race", "graph", "learn", "method"].find((id) => location.hash === `#${id}`);
+        if (section) scrollToTarget(`#${section}`);
       },
     });
     tl.from(".loader__frame .corner", { scale: 0, opacity: 0, duration: 0.6, stagger: 0.05 })
@@ -240,8 +244,9 @@
     start: 120,
     onUpdate: (self) => gsap.to(nav, { yPercent: self.direction === 1 ? -100 : 0, duration: 0.45, ease: "power3.out", overwrite: true }),
   });
-  ["play", "race", "graph", "method"].forEach((id) => {
-    const link = $(`.nav__links a[href="#${id}"]`);
+  const SECTIONS = ["play", "race", "graph", "learn", "method"];
+  SECTIONS.forEach((id) => {
+    const link = $(`.nav__links a[data-section="${id}"]`);
     ScrollTrigger.create({
       trigger: `#${id}`, start: "top 55%", end: "bottom 45%",
       onToggle: (self) => link.classList.toggle("is-current", self.isActive),
@@ -362,6 +367,8 @@
     game.analysis = data.analysis;
 
     board.setMaze(data.maze);
+    if (view3d) view3d.setMaze(data.maze);
+    sizeMinimap();
     board.player = { x: game.pos[1], y: game.pos[0] };
     board.trail = [game.pos.slice()];
     board.build = 0;
@@ -372,6 +379,7 @@
     syncCounters(data.player);
     S.time.textContent = "0.0s";
     updateRemaining();
+    showTree();
     renderAnalysis(data.analysis, data.maze);
     resetRace();
     toast(`Seed ${data.settings.seed} / ${data.maze.rows} x ${data.maze.cols} / ${data.settings.algorithm.toUpperCase()}`);
@@ -389,6 +397,7 @@
   function move(dir) {
     if (!game.id || game.finished || game.locked) return;
     if (!board.canMove(game.pos, dir)) {
+      if (viewMode !== "2d") { view3d.bump(); return; }
       gsap.fromTo(boardCanvas, { x: DELTA[dir][1] * 5, y: DELTA[dir][0] * 5 }, { x: 0, y: 0, duration: 0.45, ease: "elastic.out(1, 0.35)" });
       return;
     }
@@ -574,12 +583,166 @@
     });
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Spanning tree view: a picture over the current maze, never part of  */
+  /* the game (no request, no score, no lock).                           */
+  /* ------------------------------------------------------------------ */
+  const treeBtn = $("#tree-btn");
+  const treePanel = $("#tree-panel");
+  const treeSlider = $("#tree-layer");
+  let treeOn = false;
+  let treeTween = null;
+  if (!window.SpanningView) treeBtn.disabled = true;
+
+  function stopTreeGrowth() {
+    if (treeTween) treeTween.kill();
+    treeTween = null;
+  }
+
+  function describeTree(announce) {
+    if (!board.tree) return;
+    const k = Math.floor(board.tree.layer + 1e-6);
+    const text = SpanningView.caption(board.tree.data, k);
+    $("#tree-see").textContent = text.see;
+    $("#tree-learn").textContent = text.learn;
+    $("#tree-layer-out").textContent = `${k} / ${board.tree.data.maxDepth}`;
+    treeSlider.value = k;
+    // Screen readers hear the start and the end, not every layer in between.
+    if (announce) $("#tree-announce").textContent = `${text.see} ${text.learn}`;
+  }
+
+  function growTree() {
+    if (!board.tree) return;
+    stopTreeGrowth();
+    const overlay = board.tree;
+    const max = overlay.data.maxDepth;
+    if (reduceMotion || !max) {
+      overlay.layer = max;
+      describeTree(true);
+      return;
+    }
+    overlay.layer = 0;
+    describeTree(true);
+    let shown = 0;
+    treeTween = gsap.to(overlay, {
+      layer: max, ease: "none", delay: 0.4,
+      duration: Math.min(14, Math.max(2.5, max * 0.22)),
+      onUpdate: () => {
+        const k = Math.floor(overlay.layer + 1e-6);
+        if (k !== shown) { shown = k; describeTree(false); }
+      },
+      onComplete: () => { overlay.layer = max; treeTween = null; describeTree(true); },
+    });
+  }
+
+  /* Called when the toggle changes and whenever the board gets a new maze. */
+  function showTree() {
+    stopTreeGrowth();
+    treeBtn.setAttribute("aria-pressed", String(treeOn));
+    treePanel.hidden = !treeOn;
+    board.tree = null;
+    if (!treeOn || !game.maze) return;
+    const data = SpanningView.analyse(game.maze);
+    board.tree = { data, layer: 0 };
+    treeSlider.max = data.maxDepth;
+    growTree();
+  }
+
+  function toggleTree() {
+    if (treeBtn.disabled) return;
+    treeOn = !treeOn;
+    if (treeOn && viewMode !== "2d") setView("2d");  // the tree is drawn on the 2D board
+    showTree();
+    if (treeOn && !game.maze) toast("The tree appears once a maze is ready");
+  }
+
+  treeBtn.addEventListener("click", toggleTree);
+  $("#tree-replay").addEventListener("click", growTree);
+  treeSlider.addEventListener("input", () => {
+    if (!board.tree) return;
+    stopTreeGrowth();
+    board.tree.layer = Number(treeSlider.value);
+    describeTree(false);
+  });
+  treeSlider.addEventListener("change", () => describeTree(true));
+
+  /* ------------------------------------------------------------------ */
+  /* 3D and first person views                                           */
+  /* ------------------------------------------------------------------ */
+  /* Maze3D mirrors the 2D board's state, so the game code stays the same.
+     It is created on first use so the page pays for WebGL only if asked. */
+  const VIEWS = ["2d", "3d", "fpv"];
+  const viewBtns = $$(".view-switch .chip");
+  let viewMode = "2d";
+  let view3d = null;
+  const can3d = !!window.Maze3D && Maze3D.supported();
+  if (!can3d) viewBtns.forEach((b) => { if (b.dataset.view !== "2d") b.disabled = true; });
+
+  function sizeMinimap() {
+    const w = parseFloat(boardCanvas.style.width) || boardCanvas.clientWidth;
+    if (w) boardFrame.style.setProperty("--mini", Math.min(0.34, 170 / w).toFixed(3));
+  }
+
+  function setView(mode) {
+    if (mode === viewMode) return;
+    if (mode !== "2d" && !can3d) { toast("3D needs WebGL, which this browser has turned off"); return; }
+    if (mode !== "2d" && !view3d) {
+      view3d = new Maze3D(boardFrame, board);
+      swipeOn(view3d.canvas, (e) => e.pointerType !== "mouse" || viewMode === "fpv");
+      gsap.ticker.add((time) => view3d.frame(time));
+      if (game.maze) view3d.setMaze(game.maze);
+    }
+    const from = viewMode;
+    viewMode = mode;
+    if (mode !== "2d" && treeOn) { treeOn = false; showTree(); }
+    boardFrame.classList.toggle("is-3d", mode !== "2d");
+    boardFrame.classList.toggle("is-fpv", mode === "fpv");
+    viewBtns.forEach((b) => {
+      const on = b.dataset.view === mode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    if (view3d) {
+      view3d.active = mode !== "2d";
+      if (mode !== "2d") {
+        // from 2D, start high above so the walls fly in; between 3D and FPV, swoop
+        view3d.setMode(mode, false);
+        if (from === "2d") {
+          view3d.blend = 0;
+          view3d.orbit.phi = 0.05;
+          gsap.to(view3d.orbit, { phi: 0.62, duration: 1.3, ease: "power3.out" });
+        }
+        view3d.resize();
+      }
+    }
+    sizeMinimap();
+    boardCanvas.focus({ preventScroll: true });
+    ScrollTrigger.refresh();
+    if (mode === "fpv") toast("First person: up walks forward, left and right turn");
+    else if (mode === "3d") toast("3D: drag to orbit, arrow keys still move");
+  }
+
+  function cycleView() {
+    setView(VIEWS[(VIEWS.indexOf(viewMode) + 1) % VIEWS.length]);
+  }
+
+  /* Arrow keys, d-pad and swipes come here. In first person they are
+     relative to where you face; elsewhere they are compass directions. */
+  function steer(dir) {
+    if (viewMode !== "fpv" || !view3d) { move(dir); return; }
+    if (dir === "left") view3d.turn(-1);
+    else if (dir === "right") view3d.turn(1);
+    else move(dir === "up" ? view3d.facing() : view3d.behind());
+  }
+
+  viewBtns.forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+
   $("#generate").addEventListener("click", newGame);
   $("#new-btn").addEventListener("click", newGame);
   $("#hint-btn").addEventListener("click", hint);
   $("#solve-btn").addEventListener("click", solve);
   $("#restart-btn").addEventListener("click", restart);
-  $$(".dpad__btn").forEach((b) => b.addEventListener("click", () => move(b.dataset.dir)));
+  $$(".dpad__btn").forEach((b) => b.addEventListener("click", () => steer(b.dataset.dir)));
 
   // Keys drive the game only while the board is visible, so they still scroll the page elsewhere.
   function boardOnScreen() {
@@ -601,23 +764,33 @@
     const key = e.key.toLowerCase();
     if (dir) {
       e.preventDefault();
-      move(dir);
-    } else if (key === "h") { hint(); }
+      if (viewMode === "fpv" && e.repeat && (dir === "left" || dir === "right")) return;  // one turn per press
+      steer(dir);
+    } else if (key === "v" && !e.repeat) { cycleView(); }
+    else if (key === "h") { hint(); }
     else if (key === "s") { solve(); }
     else if (key === "r") { newGame(); }
+    else if (key === "t" && !e.repeat) { toggleTree(); }
   });
 
-  // Swipe on touch screens.
-  let touchStart = null;
-  boardCanvas.addEventListener("pointerdown", (e) => { touchStart = [e.clientX, e.clientY]; boardCanvas.focus({ preventScroll: true }); });
-  boardCanvas.addEventListener("pointerup", (e) => {
-    if (!touchStart) return;
-    const dx = e.clientX - touchStart[0];
-    const dy = e.clientY - touchStart[1];
-    touchStart = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
-    move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
-  });
+  // Swipe on touch screens. In 3D a mouse drag orbits the camera instead.
+  function swipeOn(el, accepts) {
+    let touchStart = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (!accepts(e)) return;
+      touchStart = [e.clientX, e.clientY];
+      boardCanvas.focus({ preventScroll: true });
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (!touchStart) return;
+      const dx = e.clientX - touchStart[0];
+      const dy = e.clientY - touchStart[1];
+      touchStart = null;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+      steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    });
+  }
+  swipeOn(boardCanvas, () => true);
 
   /* ------------------------------------------------------------------ */
   /* Result modal                                                        */
@@ -691,6 +864,39 @@
     if (r.algo === "dfs") r.view.exploredStyle = "rgba(225,236,245,0.26)";
     if (r.algo === "a_star") r.view.exploredStyle = "rgba(40,60,80,0.28)";
   });
+
+  /* Race in 3D: one Maze3D per racer, all on one shared orbit, so dragging
+     any board turns all three and they stay comparable. */
+  const RACE_TINT = { bfs: 0x5f819b, dfs: 0xc9d8e4, a_star: 0x3a5670 };
+  const raceOrbit = { theta: 0, phi: 0.7 };
+  const race3dBtn = $("#race-3d-btn");
+  let race3d = false;
+  if (!can3d) race3dBtn.disabled = true;
+
+  function setRace3d(on) {
+    if (on && !can3d) { toast("3D needs WebGL, which this browser has turned off"); return; }
+    race3d = on;
+    race3dBtn.setAttribute("aria-pressed", String(on));
+    racers.forEach((r) => {
+      const host = $(".racer__board", r.el);
+      if (on && !r.view3d) {
+        r.view3d = new Maze3D(host, r.view, { exploredColor: RACE_TINT[r.algo], orbit: raceOrbit, shadowSize: 1024 });
+        gsap.ticker.add((time) => r.view3d.frame(time));
+        if (r.view.maze) r.view3d.setMaze(r.view.maze);
+      }
+      if (r.view3d) {
+        r.view3d.active = on;
+        if (on) r.view3d.resize();
+      }
+      host.classList.toggle("is-3d", on);
+    });
+    if (on) {
+      // drop in from straight above so the boards tilt into 3D together
+      raceOrbit.phi = 0.05;
+      gsap.to(raceOrbit, { phi: 0.7, duration: 1.3, ease: "power3.out", overwrite: true });
+    }
+  }
+  race3dBtn.addEventListener("click", () => setRace3d(!race3d));
   const speedInput = $("#speed");
   speedInput.addEventListener("input", () => { $("#speed-out").textContent = speedInput.value; });
   let raceTl = null;
@@ -701,6 +907,7 @@
     racers.forEach((r) => {
       r.view.setMaze(game.maze);
       r.view.build = 1;
+      if (r.view3d) r.view3d.setMaze(game.maze);
       r.stats.explored.textContent = "0";
       r.stats.path.textContent = "-";
       r.stats.runtime.textContent = "-";
